@@ -777,6 +777,36 @@ body{background:var(--papel)}
 .lb img{border-radius:0;box-shadow:none}
 .lb-nav,.lb-nsu{border-radius:0}
 .cam .frame{border-radius:50%}
+
+/* Diagramacao no celular estreito (rodada de testes de 2026-12-21, iPhone SE 375px).
+   Selo "ao vivo" quebrava em duas linhas ao lado do nome do evento. */
+.pill{white-space:nowrap;flex-shrink:0}
+/* Evento encerrado: o selo perde o vermelho de "ao vivo" e vira fio cinza. */
+.livepill.pill--fechado{border-color:var(--fio);color:var(--fio)}
+.livepill.pill--fechado .livedot{background:var(--fio);animation:none}
+.pill--fechado .live-txt{color:var(--fio)}
+/* Os 3 passos da entrada eram uma frase corrida que deixava o "3." sozinho no fim da
+   linha. Agora sao 3 colunas, cada numero no quadrado do sistema (.passo .n). */
+.passos-g{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 16px}
+.passos-g li{display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.3;color:var(--fio)}
+.passos-g b{display:grid;place-items:center;width:28px;height:28px;border:2px solid var(--tinta);
+  color:var(--tinta);font-weight:600;font-size:15px}
+/* Barra fixa (Baixar todas / Escolher algumas, Criar evento): era transparente e as
+   fotos apareciam entre e embaixo dos botoes. Agora e chapada e vai de borda a borda. */
+.sticky{bottom:0;margin:16px -22px 0;padding:12px 22px calc(14px + env(safe-area-inset-bottom));background:var(--papel)}
+/* Campo do codigo: o input tem largura minima propria e vazava do cartao em 375px. */
+.campo > input{width:100%;min-width:0}
+#s-g-code .campo{margin-bottom:12px}
+/* Aviso da galeria: o texto e fixo (test_front), so fica menor para as fotos subirem. */
+#g-hint{font-size:16px;line-height:1.45}
+/* Visor de foto: fundo opaco (o cabecalho da galeria aparecia por tras do "Nao sou eu")
+   e as 3 acoes cabem em 375px (o "Salvar" saia cortado na direita). */
+.lb{background:#000000}
+@media (max-width:400px){
+  .lb-bar{padding-left:12px;padding-right:12px}
+  .lb-acts{gap:6px}
+  .lb-acts .btn{flex:1 1 auto;min-width:0;padding-left:10px;padding-right:10px}
+}
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
@@ -937,7 +967,7 @@ body{background:var(--papel)}
     </button>
 
     <div class="stats">
-      <div class="stat"><div class="n" id="st-photos">0</div><div class="l" data-voc="statFotos">Fotos entregues</div></div>
+      <div class="stat"><div class="n" id="st-photos">0</div><div class="l" data-voc="statFotos">Fotos enviadas</div></div>
       <div class="stat"><div class="n" id="st-guests">0</div><div class="l" data-voc="statPessoas">Convidados alcançados</div></div>
     </div>
 
@@ -1105,7 +1135,7 @@ body{background:var(--papel)}
         </div>
       </div>
       <div class="field"><label style="display:flex;align-items:center;gap:9px;text-transform:none;letter-spacing:0;font-size:17px;color:var(--muted);cursor:pointer">
-        <input type="checkbox" id="ev-leads" style="width:18px;height:18px;accent-color:var(--accent)">
+        <input type="checkbox" id="ev-leads" checked style="width:18px;height:18px;accent-color:var(--accent)">
         Pedir nome e WhatsApp do convidado (opcional para ele)</label></div>
       <button class="btn primary block" onclick="criarEvento()">Criar e abrir o QR</button>
     </div>
@@ -1118,9 +1148,11 @@ body{background:var(--papel)}
       <div><span class="rot">Código do evento</span><button class="cod" id="faixa-cod" onclick="copiarCodigo()" style="background:none;border:none;padding:0">· · · ·</button></div>
       <div class="ok" id="faixa-ok"><i></i><span>recebendo</span></div>
     </div>
-    <button class="back" onclick="stopEvent();go('dash')">←&nbsp; encerrar e voltar</button>
+    <button class="back" onclick="stopEvent();go('dash')">←&nbsp; painel</button>
     <h1 class="title" id="ev-title">Evento</h1>
     <p class="subtitle"><span class="pill livepill" style="margin-right:4px"><span class="livedot"></span><span class="live-txt">AO VIVO</span></span> <span id="ev-date-lbl">hoje</span></p>
+    <p class="note" id="ev-fechado" hidden style="text-align:left;border:2px solid var(--tinta);padding:10px 12px;margin:0 0 14px">
+      <b>Encerrado:</b> convidados novos não entram mais. Quem já entrou continua vendo as fotos, e o que você ainda enviar chega para eles. Para abrir de novo, toque em <b>Reabrir</b>.</p>
 
     <!-- Enviar foto e a acao que ela repete a festa inteira; o QR ela usa uma vez,
          no comeco. Estava abaixo da dobra, depois do QR + 5 botoes + 2 numeros:
@@ -1179,7 +1211,8 @@ body{background:var(--papel)}
     </div>
     <div class="actions-row">
       <button class="btn ghost" onclick="copiarLink()">Copiar link</button>
-      <button class="btn ghost" onclick="encerrarEvento()">Encerrar</button>
+      <button class="btn ghost" id="btn-encerrar" onclick="encerrarEvento()">Encerrar</button>
+      <button class="btn ghost" id="btn-reabrir" style="display:none" onclick="reabrirEvento()">Reabrir</button>
     </div>
     <button class="btn ghost sm block" id="btn-preview" style="margin-top:8px" onclick="openGuest(state.live?state.live.code:'DEMO')">Ver como o convidado vê</button>
 
@@ -1198,6 +1231,11 @@ body{background:var(--papel)}
       <b style="color:var(--warn)">Envio incompleto</b>
       <p class="muted" id="falhas-txt" style="font-size:16px;margin-bottom:10px"></p>
       <button class="btn ghost sm block" onclick="reenviarFalhas()">Reenviar agora</button>
+    </div>
+    <div class="tips" id="box-recusadas" style="display:none;border-color:rgba(255,207,122,.4)">
+      <b style="color:var(--warn)">Arquivo com defeito</b>
+      <p class="muted" id="recusadas-txt" style="font-size:16px;margin-bottom:10px"></p>
+      <button class="btn ghost sm block" onclick="fecharRecusadas()">Entendi</button>
     </div>
     <div class="tips" id="box-contatos" style="display:none">
       <b>Contatos deixados pelos convidados</b>
@@ -1234,6 +1272,7 @@ body{background:var(--papel)}
     </div>
     <h1 class="title">Entrar no evento</h1>
     <p class="subtitle" id="g-code-sub">Escaneie o QR do fotógrafo, ou digite o código que aparece na tela dele.</p>
+    <p class="note" id="g-code-fechado" hidden role="status" style="text-align:left;border:2px solid var(--tinta);padding:10px 12px;margin:0 0 14px"></p>
     <div class="card">
       <!-- A tela mandava "escaneie o QR" e nao dava como escanear. Agora da. -->
       <button class="botao botao--marca botao--bloco" id="btn-scan" style="display:none" onclick="abrirScanner()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="6.5" height="6.5"/><rect x="14" y="3.5" width="6.5" height="6.5"/><rect x="3.5" y="14" width="6.5" height="6.5"/><path d="M14 14h3v3h-3zM20.5 14v3M14 20.5h6.5"/></svg>&nbsp; Escanear o QR</button>
@@ -1263,11 +1302,11 @@ body{background:var(--papel)}
     </div>
     <h1 class="title" style="font-size:27px">Receba suas fotos na hora</h1>
     <p class="note aviso-demo" hidden style="border:2px solid var(--tinta);padding:10px 12px;text-align:left"></p>
-    <p class="subtitle" style="margin:6px 0 12px">
-      <b style="color:var(--text)">1.</b> Tire 1 selfie &nbsp;·&nbsp;
-      <b style="color:var(--text)">2.</b> O fotógrafo clica &nbsp;·&nbsp;
-      <b style="color:var(--text)">3.</b> Suas fotos chegam sozinhas
-    </p>
+    <ol class="passos-g" aria-label="Como funciona">
+      <li><b>1</b>Tire 1 selfie</li>
+      <li><b>2</b>O fotógrafo clica</li>
+      <li><b>3</b>Suas fotos chegam sozinhas</li>
+    </ol>
     <!-- Visor do design system (ADR-0040): circulo, porque circulo e rosto na gramatica.
          O `.cam`/`.frame` antigo era um retangulo com cantos arredondados, que dizia
          "foto", nao "seu rosto aqui". Os ids e as funcoes continuam os mesmos. -->
@@ -1350,7 +1389,7 @@ body{background:var(--papel)}
       <div class="mark" role="img" aria-label="Fóton"></div>
       <div class="word">Suas fotos<small id="g-count">0 fotos</small></div>
       <div class="grow"></div>
-      <span class="pill livepill"><span class="livedot" id="g-live-dot"></span> ao vivo</span>
+      <span class="pill livepill" id="g-live-pill"><span class="livedot" id="g-live-dot"></span> <span id="g-live-txt">ao vivo</span></span>
     </div>
     <div class="tabs">
       <button class="tab on" id="tab-minhas" onclick="trocarAba('minhas')">Minhas fotos</button>
@@ -1555,6 +1594,7 @@ function go(id){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById('s-'+id).classList.add('active');
   window.scrollTo(0,0);
+  if(id==='dash'||id==='landing'){ try{ sessionStorage.removeItem('foton_ev_aberto'); }catch(e){} }
   if(id==='dash'){renderDash();checarServidor();sincronizarEventos();}
   if(id==='landing') atualizaSairHome();
 }
@@ -1608,8 +1648,9 @@ const VOLTAR_PARA = {
   'conta':       ()=>go('dash'),
   'admin':       ()=>go('dash'),
   'create':      ()=>go('dash'),
-  // sem stopEvent(): o botao da tela diz "encerrar e voltar", mas um Voltar sem
-  // querer NAO pode encerrar o evento dela. So para de pedir estatistica.
+  // sem stopEvent(): um Voltar sem querer NAO pode encerrar o evento dela. So para de
+  // pedir estatistica. (O botao do topo dizia "encerrar e voltar" e tambem nao encerrava:
+  // agora diz "painel", ADR-0048. Encerrar e so o botao Encerrar.)
   'event':       ()=>{ clearInterval(state.liveTimer); go('dash'); },
   'g-code':      ()=>home(),
   'g-start':     ()=>home(),
@@ -1938,7 +1979,7 @@ const VOCAB={
   pro:{ painel:'meu painel', lista:'Seus eventos', criar:'Criar evento',
     novoTitulo:'Novo evento', novoSub:'Você recebe um QR para os convidados. Sem custo nesta fase.',
     nomeLabel:'Nome do evento', nomePh:'Ex.: Casamento Ana & Léo',
-    statFotos:'Fotos entregues', statPessoas:'Convidados alcançados',
+    statFotos:'Fotos enviadas', statPessoas:'Convidados alcançados',
     vazio:'Nenhum evento ainda.<br>Toque em <b>Criar evento</b> para começar.',
     qrNota:'O convidado escaneia o QR, tira 1 selfie e recebe automaticamente as fotos em que aparecer.' },
   empresa:{ painel:'galeria da empresa', lista:'Seus álbuns', criar:'Criar álbum',
@@ -1950,7 +1991,7 @@ const VOCAB={
   social:{ painel:'meu rolê', lista:'Seus rolês', criar:'Criar rolê',
     novoTitulo:'Novo rolê', novoSub:'Você recebe um QR para a galera. Sem custo nesta fase.',
     nomeLabel:'Nome do rolê', nomePh:'Ex.: Churrasco na laje',
-    statFotos:'Fotos entregues', statPessoas:'Pessoas alcançadas',
+    statFotos:'Fotos enviadas', statPessoas:'Pessoas alcançadas',
     vazio:'Nenhum rolê ainda.<br>Toque em <b>Criar rolê</b> para começar.',
     qrNota:'A galera escaneia o QR, tira 1 selfie e recebe automaticamente as fotos em que aparecer.' }
 };
@@ -2098,7 +2139,14 @@ function atualizarLogoPreview(){
         st=document.getElementById('logo-status');
   if(!box)return;
   if(SESSAO&&SESSAO.tem_logo){
-    box.innerHTML=`<img src="${API}/conta/logo?_=${Date.now()}" alt="Sua logo" style="width:100%;height:100%;object-fit:contain;background:repeating-conic-gradient(#2a2530 0 90deg,#1f1b26 0 180deg) 0 0/12px 12px">`;
+    box.innerHTML=`<img alt="Sua logo" style="width:100%;height:100%;object-fit:contain;background:repeating-conic-gradient(#2a2530 0 90deg,#1f1b26 0 180deg) 0 0/12px 12px">`;
+    // A rota /conta/logo pede o token no cabecalho, e um <img src> nao manda cabecalho:
+    // a miniatura sempre dava 401 e aparecia quebrada. Busca com o token e mostra o blob.
+    const im=box.querySelector('img');
+    fetch(`${API}/conta/logo?_=${Date.now()}`,{headers:auth()})
+      .then(r=>r.ok?r.blob():null)
+      .then(b=>{ if(b&&im){ if(window._logoUrl) URL.revokeObjectURL(window._logoUrl); window._logoUrl=URL.createObjectURL(b); im.src=window._logoUrl; } })
+      .catch(()=>{});
     if(rm)rm.style.display='';
     if(st)st.textContent='Logo cadastrada: está sendo usada nas fotos no lugar do texto.';
   }else{
@@ -2139,10 +2187,10 @@ function criarEvento(){
   // registra no servidor em 2º plano e abre a tela na hora (evento novo não tem
   // fotos, então openEvent não precisa consultar o servidor, era isso que criava
   // o evento SEM DONO e o fazia sumir do painel).
-  if(LIVE) registerEvent(ev.code,8,brand,name,date);
+  if(LIVE) registerEvent(ev.code,8,brand,name,date,leads);
   openEvent(ev,{novo:true});        // registra no servidor em 2º plano (com retry no cold start)
 }
-async function registerEvent(code,tries=8,brand='',name='',date=''){
+async function registerEvent(code,tries=8,brand='',name='',date='',leads=true){
   // A senha de admin e pedida UMA vez, FORA do laco. Dentro dele, o app perguntaria
   // ate 8 vezes seguidas numa rede ruim. Bug meu, introduzido nesta mesma sessao.
   const sa=senhaAdminSeNecessario('criar um album');
@@ -2153,9 +2201,16 @@ async function registerEvent(code,tries=8,brand='',name='',date=''){
       if(brand) fd.append('brand',brand);
       if(name) fd.append('name',name);
       if(date) fd.append('date',date);
+      fd.append('pede_contato',leads?'1':'0');        // ADR-0048: antes a escolha nao saia do celular
       if(sa) fd.append('senha_admin',sa);
       const r=await fetch(API+'/event',{method:'POST',body:fd,headers:auth()});
       if(r.status===403){ toast('Senha de administrador incorreta. O álbum não foi criado.'); return; }
+      if(r.status===409){
+        // o codigo sorteado ja e de outro evento (ADR-0048): sorteia outro e redesenha o QR
+        const ev=(state.events||[]).find(e=>e.code===code), novo=genCode();
+        if(ev){ ev.code=novo; saveEvents(); if(state.live===ev) openEvent(ev,{novo:true}); }
+        return registerEvent(novo,tries,brand,name,date,leads);
+      }
       if(r.ok){ carregarConta().then(()=>{ if(document.getElementById('s-dash').classList.contains('active')) renderDash(); }); return; }
     }catch(e){}
     if(i===0) toast('Acordando o servidor…');
@@ -2211,26 +2266,40 @@ async function filaContar(){ try{ return (await filaOp('readonly',st=>st.count()
 /* Retoma o que ficou para tras. Chamado no boot, ao abrir o evento e quando a rede
    volta, os tres momentos em que faz sentido tentar de novo. */
 let _retomando=false;
+/* Ids da fila que um enviarLote JA esta enviando. Sem isto, abrir o evento (ou a rede
+   voltar) no meio de um lote fazia a retomada pegar as MESMAS fotos e mandar de novo: o
+   servidor nao duplica (mesmo sha, mesma foto), mas o painel contava duas vezes (6 fotos
+   enviadas viravam 12 no contador e no feed). Rodada de testes de 2026-12-21. */
+const _emEnvio=new Set();
+/* Poe no painel a foto que o servidor confirmou. A mesma foto (mesmo photo_id) nunca
+   entra duas vezes, venha do lote ou da retomada. Devolve false se ja estava. */
+function registrarEnviada(ev,code,j){
+  if(!ev._photos) ev._photos=[];
+  if(ev._photos.some(p=>p.id===j.photo_id)) return false;
+  ev._photos.push({id:j.photo_id, src:`${API}/img/${code}/${j.photo_id}.jpg`, faces:j.n_faces});
+  ev.photos=(ev.photos||0)+1;
+  return true;
+}
 async function retomarFila(silencioso){
   if(_retomando || !LIVE || !tokenSalvo()) return;
-  const itens=await filaListar();
-  if(!itens.length){ renderFalhas(0); return; }
+  const itens=(await filaListar()).filter(it=>!_emEnvio.has(it.id));
+  if(!itens.length){ if(!_emEnvio.size) renderFalhas(0); return; }
   _retomando=true;
   renderFalhas(itens.length);
   if(!silencioso) toast(`${itens.length} foto(s) da fila: retomando o envio`);
-  let ok=0;
+  let ok=0; const recusadas=[];
   progresso(0,itens.length,`Retomando ${itens.length} foto(s)…`);
   for(let i=0;i<itens.length;i++){
     const it=itens[i];
+    if(_emEnvio.has(it.id)) continue;      // um lote pegou esta foto depois da listagem
     // a data ORIGINAL do arquivo (T1) volta junto; o File guardado no IndexedDB a preserva
     const arq=new File([it.blob], it.nome, {type:it.tipo, lastModified:(it.blob&&it.blob.lastModified)||Date.now()});
     const j=await enviarUma({code:it.evento}, arq, 2, {tApp:it.ts/1000, via:'fila'});
     progresso(i+1,itens.length,'Retomando envio…');
+    if(j && j.recusada){ await filaApagar(it.id); recusadas.push(it.nome||'foto'); continue; }   // ADR-0048
     if(j){
       await filaApagar(it.id); ok++;
-      if(state.live && state.live.code===it.evento){
-        state.live._photos.push({id:j.photo_id, src:`${API}/img/${it.evento}/${j.photo_id}.jpg`, faces:j.n_faces});
-        state.live.photos=(state.live.photos||0)+1;
+      if(state.live && state.live.code===it.evento && registrarEnviada(state.live,it.evento,j)){
         const el=document.getElementById('ev-nphotos'); if(el) el.textContent=state.live.photos;
         renderEventGrid();
       }
@@ -2241,6 +2310,7 @@ async function retomarFila(silencioso){
   const resta=await filaContar();
   renderFalhas(resta);
   if(ok) { saveEvents(); atualizarStats(); toast(`${ok} foto(s) que faltavam foram publicadas`); }
+  if(recusadas.length) mostrarRecusadas(recusadas);
 }
 window.addEventListener('online',()=>retomarFila(true));
 
@@ -2261,7 +2331,9 @@ async function enviarReferencia(e){
     const fd=new FormData(); fd.append('event',ev.code); fd.append('referencia','true');
     fd.append('file', await reduzir(f), 'referencia.jpg');
     const r=await fetch(API+'/ingest',{method:'POST',headers:auth(),body:fd});
-    if(!r.ok){ toast(r.status===413?'Foto grande demais':'Não consegui guardar a referência'); return; }
+    if(!r.ok){ toast(r.status===413?'Foto grande demais'
+                   :r.status===422?'A foto chegou incompleta. Tire de novo'
+                   :'Não consegui guardar a referência'); return; }
     const j=await r.json();
     toast(j.n_faces ? 'Referência guardada ✓ Agora peça a selfie pelo QR'
                     : 'Não achei rosto nessa foto. Tente de novo, mais de perto');
@@ -2396,6 +2468,14 @@ async function enviarUma(ev,file,tentativas=3,meta={}){
       medidasEnvio(fd,{ex,t1,tApp:meta.tApp,via:meta.via,tentativa:t+1});
       const r=await fetch(API+'/ingest',{method:'POST',headers:auth(),body:fd});
       if(r.ok) return await r.json();
+      // ARQUIVO COM DEFEITO (ADR-0048): cortado no meio, corrompido, grande demais ou de
+      // tipo errado. Reenviar os mesmos bytes nunca vai dar certo, e antes ele ficava na
+      // fila PARA SEMPRE com o aviso "rede instavel". Volta como recusa, para quem chamou
+      // tirar da fila e avisar pelo nome. 401/403/404 ficam fora: ai o arquivo esta bom.
+      if(r.status===413||r.status===415||r.status===422){
+        let motivo=''; try{ motivo=(await r.json()).detail||''; }catch(_){}
+        return {recusada:true, status:r.status, motivo};
+      }
       if(r.status>=400&&r.status<500&&r.status!==429) return null;   // erro do arquivo: nao adianta insistir
     }catch(err){}
     await new Promise(r=>setTimeout(r,700*(t+1)));                   // espera crescente
@@ -2425,20 +2505,22 @@ async function enviarLote(files,via='galeria'){
   // 1) GRAVA TUDO NO DISCO ANTES de tocar na rede. Se o app morrer no meio do envio,
   //    nada se perdeu, e essa e a unica ordem que garante isso.
   const ids=[], tApps=[];
-  for(const f of files){ tApps.push(Date.now()/1000); ids.push(await filaGravar(ev.code,f)); }
+  for(const f of files){ tApps.push(Date.now()/1000); const id=await filaGravar(ev.code,f); _emEnvio.add(id); ids.push(id); }
   renderFalhas(await filaContar());
 
-  let ok=0, semRosto=0, falhou=0;
+  let ok=0, semRosto=0, falhou=0; const recusadas=[];
   progresso(0,files.length, files.length>1?`Enviando ${files.length} fotos…`:'Enviando foto…');
   for(let i=0;i<files.length;i++){
     progresso(i,files.length,'Tratando e reconhecendo rostos…');
-    const j=await enviarUma(ev,files[i],3,{tApp:tApps[i],via});
+    let j;
+    try{ j=await enviarUma(ev,files[i],3,{tApp:tApps[i],via}); }
+    finally{ if(!j) _emEnvio.delete(ids[i]); }   // falhou: a retomada pode pegar depois
     progresso(i+1,files.length,'Tratando e reconhecendo rostos…');
     if(!j){ falhou++; continue; }            // fica na fila; retoma depois
-    await filaApagar(ids[i]);                // 2) so sai da fila quando o servidor CONFIRMA
-    ev._photos.push({id:j.photo_id, src:`${API}/img/${ev.code}/${j.photo_id}.jpg`, faces:j.n_faces});
-    ev.photos=(ev.photos||0)+1; ok++; if(!j.n_faces) semRosto++;
-    document.getElementById('ev-nphotos').textContent=ev.photos; renderEventGrid();
+    if(j.recusada){ await filaApagar(ids[i]); _emEnvio.delete(ids[i]); recusadas.push(files[i].name||'foto'); continue; }   // ADR-0048
+    await filaApagar(ids[i]); _emEnvio.delete(ids[i]);   // 2) so sai da fila quando o servidor CONFIRMA
+    ok++; if(!j.n_faces) semRosto++;
+    if(registrarEnviada(ev,ev.code,j)){ document.getElementById('ev-nphotos').textContent=ev.photos; renderEventGrid(); }
   }
   progressoFim(ok?`${ok} foto(s) publicada(s)`:'Nada foi publicado');
   renderFalhas(await filaContar());
@@ -2446,14 +2528,31 @@ async function enviarLote(files,via='galeria'){
   const p=[]; if(ok)p.push(`${ok} foto(s) publicada(s)`);
   if(semRosto)p.push(`${semRosto} sem rosto`);
   if(falhou)p.push(`${falhou} na fila (retoma sozinho)`);
+  if(recusadas.length){ p.push(`${recusadas.length} com defeito`); mostrarRecusadas(recusadas); }
   toast(p.join(' · ')||'Nada enviado');
 }
+/* Arquivos que o servidor recusou por DEFEITO DO ARQUIVO (ADR-0048). Ficam listados pelo
+   nome ate ela tocar em Entendi: um toast some em 3 s, e ela precisa saber QUAL mandar de
+   novo. Acumula entre lotes. */
+const _recusadas=new Set();
+function mostrarRecusadas(nomes){
+  (nomes||[]).forEach(n=>_recusadas.add(n));
+  const box=document.getElementById('box-recusadas'); if(!box) return;
+  if(!_recusadas.size){ box.style.display='none'; return; }
+  const lista=[..._recusadas], n=lista.length;
+  document.getElementById('recusadas-txt').textContent =
+    `${n===1?'Este arquivo chegou incompleto ou corrompido e não foi enviado':'Estes '+n+' arquivos chegaram incompletos ou corrompidos e não foram enviados'}: `
+    + lista.slice(0,8).join(', ') + (n>8?` e mais ${n-8}`:'')
+    + '. Mande de novo pela câmera ou pela galeria do celular.';
+  box.style.display='';
+}
+function fecharRecusadas(){ _recusadas.clear(); mostrarRecusadas([]); }
 function renderFalhas(n){
   const box=document.getElementById('box-falhas'); if(!box)return;
   if(!n){ box.style.display='none'; return; }
   box.style.display='';
   document.getElementById('falhas-txt').textContent =
-    `${n} foto(s) ainda não subiram (rede instável). Estão guardadas no aparelho e vão sozinhas quando a rede voltar.`;
+    `${n} foto(s) ainda não subiram. Estão guardadas neste celular e sobem sozinhas quando a conexão voltar.`;
 }
 async function reenviarFalhas(){ await retomarFila(); }
 
@@ -2558,7 +2657,16 @@ async function copiarLink(){
 }
 async function encerrarEvento(){
   const ev=state.live; if(!ev)return;
-  if(!confirm(`Encerrar "${ev.name}"?\n\nO evento sai do ar para novos convidados. As fotos continuam no seu painel.`))return;
+  if(!confirm(`Encerrar "${ev.name}"?\n\nConvidados novos não entram mais. Quem já entrou continua vendo e baixando as fotos, e o que você ainda enviar chega para eles. Dá para reabrir depois.`))return;
+  // O SERVIDOR primeiro (ADR-0048). Antes a tela marcava encerrado mesmo se a chamada
+  // falhasse, e o servidor nem olhava a marca: a porta continuava aberta.
+  if(LIVE){
+    try{
+      const fd=new FormData(); fd.append('code',ev.code);
+      const r=await fetch(API+'/event/close',{method:'POST',headers:auth(),body:fd});
+      if(!r.ok){ toast(r.status===401?'Entre na sua conta de novo para encerrar':'Não consegui encerrar. Tente de novo'); return; }
+    }catch(e){ toast('Sem conexão: o evento continua aberto. Tente de novo'); return; }
+  }
   let convidados=ev.guests||0, contatos=0, comRosto=0;
   try{
     const [s,c]=await Promise.all([
@@ -2569,9 +2677,37 @@ async function encerrarEvento(){
   comRosto=(ev._photos||[]).filter(p=>p.faces>0).length;
   ev.status='done'; ev.resumo={fotos:ev.photos||0, comRosto, convidados, contatos};
   if(ultimoEvento()===ev.code) lembrarEvento('');   // encerrado: o proximo share pergunta
-  if(LIVE){ try{ const fd=new FormData(); fd.append('code',ev.code); await fetch(API+'/event/close',{method:'POST',headers:auth(),body:fd}); }catch(e){} }
   saveEvents(); stopEvent(); go('dash');
   mostrarResumo(ev);
+}
+/* Desfaz o encerrar (ADR-0048). Encerrar agora tranca a porta de verdade, entao um toque
+   errado no meio da festa precisa ter volta. */
+async function reabrirEvento(){
+  const ev=state.live; if(!ev)return;
+  if(LIVE){
+    try{
+      const fd=new FormData(); fd.append('code',ev.code);
+      const r=await fetch(API+'/event/reopen',{method:'POST',headers:auth(),body:fd});
+      if(!r.ok){ toast('Não consegui reabrir. Tente de novo'); return; }
+    }catch(e){ toast('Sem conexão. Tente de novo'); return; }
+  }
+  ev.status='live'; saveEvents(); pintarEstadoEvento(ev);
+  toast('Reaberto: convidados novos já podem entrar');
+}
+/* A tela do evento diz a verdade sobre a porta: AO VIVO com Encerrar, ou ENCERRADO com
+   Reabrir e o aviso do que continua funcionando. */
+function pintarEstadoEvento(ev){
+  const fechado=!!(ev && ev.status==='done');
+  const pill=document.querySelector('#s-event .livepill');
+  if(pill){
+    const t=pill.querySelector('.live-txt'); if(t) t.textContent=fechado?'ENCERRADO':'AO VIVO';
+    const d=pill.querySelector('.livedot'); if(d) d.style.display=fechado?'none':'';
+    pill.classList.toggle('pill--fechado',fechado);
+  }
+  const be=document.getElementById('btn-encerrar'), br=document.getElementById('btn-reabrir');
+  if(be) be.style.display=fechado?'none':'';
+  if(br) br.style.display=fechado?'':'none';
+  const av=document.getElementById('ev-fechado'); if(av) av.hidden=!fechado;
 }
 function mostrarResumo(ev){
   const r=ev.resumo||{};
@@ -2687,9 +2823,10 @@ async function sincronizarEventos(){
     remotos.forEach(rm=>{
       const local=porCodigo[rm.code];
       if(local){ local.photos=rm.photos; local.guests=rm.guests;      // atualiza numeros
+                 if(rm.status) local.status=rm.status;                  // a porta e o servidor que diz (ADR-0048)
                  if(rm.name&&local.name==='Evento sem nome') local.name=rm.name; }
       else porCodigo[rm.code]={id:'e'+rm.code, code:rm.code, name:rm.name||('Evento '+rm.code),
-             date:rm.date||'', photos:rm.photos, guests:rm.guests, brand:rm.brand||'', status:'live'};
+             date:rm.date||'', photos:rm.photos, guests:rm.guests, brand:rm.brand||'', status:rm.status||'live'};
     });
     const codigosRemotos=new Set(remotos.map(e=>e.code));
     const todos=Object.values(porCodigo);
@@ -2712,7 +2849,11 @@ async function syncEventPhotos(ev){
 
 function openEvent(ev,opts){
   const novo=!!(opts&&opts.novo);
-  state.live=ev;ev.status='live';ev._photos=ev._photos||[];
+  // NAO forca 'live' (ADR-0048): abrir um evento encerrado para ver as fotos nao o reabre.
+  state.live=ev; if(!ev.status) ev.status='live'; ev._photos=ev._photos||[];
+  // recarregar a pagina no meio do evento volta para ELE, nao para o painel (ADR-0048).
+  // sessionStorage: vale so para esta aba; fechar o app e abrir amanha cai no painel.
+  try{ sessionStorage.setItem('foton_ev_aberto', ev.code||''); }catch(e){}
   lembrarEvento(ev.code);                    // é para cá que vai o próximo "Compartilhar"
   relogioServidor();                         // mede o relogio do celular, sem esperar (ADR-0046)
   document.getElementById('ev-title').textContent=ev.name;
@@ -2721,7 +2862,7 @@ function openEvent(ev,opts){
   const fc=document.getElementById('faixa-cod'); if(fc) fc.textContent=(ev.code||'DEMO').split('').join(' ');
   document.getElementById('ev-nphotos').textContent=ev.photos;
   document.getElementById('ev-nguests').textContent=ev.guests;
-  drawQR(ev.code||'DEMO');renderEventGrid();go('event');
+  drawQR(ev.code||'DEMO');renderEventGrid();go('event');pintarEstadoEvento(ev);
   // Duas acoes SEPARADAS e visiveis: tirar agora (camera nativa do celular, com HDR e
   // resolucao cheia) ou escolher da galeria. Antes era um botao so, e nao ficava claro
   // que dava para fotografar na hora pelo proprio app.
@@ -2941,7 +3082,10 @@ function shootPhoto(){
   if(guestState.active&&Math.random()<.7)pushToGuest(p);
   toast(`Foto tratada e publicada em ${Math.round(520+Math.random()*180)}ms ⚡`);
 }
-function stopEvent(){clearInterval(state.liveTimer);if(state.live)state.live.status='done';state.live=null;}
+/* So para os timers e solta o evento da tela. NAO muda o status: antes marcava 'done'
+   aqui, so na memoria do celular, e o painel mostrava encerrado um evento que seguia
+   aberto no servidor (ADR-0048). Quem encerra de verdade e encerrarEvento(). */
+function stopEvent(){clearInterval(state.liveTimer);state.live=null;}
 
 function drawQR(code){
   const cv=document.getElementById('qr'),ctx=cv.getContext('2d');
@@ -3039,8 +3183,11 @@ async function criarDemonstracao(){
 }
 async function openGuest(code){
   guestState.event=code; guestState.photos=[]; guestState.id=null; guestState.active=false;
-  const nm=(state.live&&state.live.code===code)?state.live.name:(LIVE?('Evento '+code):'Casamento Ana & Léo');
-  ['g-evtname','g-evtname2','g-evtname3'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=nm;});
+  let nm=(state.live&&state.live.code===code)?state.live.name:(LIVE?('Evento '+code):'Casamento Ana & Léo');
+  const pinta=n=>['g-evtname','g-evtname2','g-evtname3'].forEach(id=>{const el=document.getElementById(id); if(el) el.textContent=n;});
+  pinta(nm);
+  const fch=document.getElementById('g-code-fechado'); if(fch) fch.hidden=true;
+  let st=null;
   if(!LIVE){ document.getElementById('g-consent').checked=false; go('g-consent'); return; }
   // O codigo existe mesmo? Antes o app aceitava qualquer coisa: o servidor criava um
   // evento fantasma e a pessoa ficava olhando uma galeria vazia sem entender. Agora
@@ -3052,8 +3199,15 @@ async function openGuest(code){
       if(ultimoEventoConvidado()===code) lembrarEventoConvidado('');   // nao insistir num codigo morto
       go('g-code'); return;
     }
-    if(r.ok){ const st=await r.json().catch(()=>null); avisoDemo(st&&st.expira_em); }
+    if(r.ok){ st=await r.json().catch(()=>null); avisoDemo(st&&st.expira_em); }
   }catch(e){ /* sem rede: segue e tenta, melhor que travar a convidada na porta */ }
+  // ADR-0048: o nome que a fotografa deu (antes: "Evento 2BNC"), se a porta esta aberta
+  // e se ela quer pedir nome e WhatsApp. Servidor antigo nao manda: fica como era.
+  if(st && st.nome && st.nome!=='Evento'){ nm=st.nome; pinta(nm); }
+  guestState.nome=nm;
+  guestState.pedeContato=!(st && st.pede_contato===false);
+  guestState.fechado=!!(st && st.status==='done');
+  pintarGaleriaFechada(guestState.fechado);
   const sess=loadGuestSession(code);
   if(sess){                                   // JA REGISTRADO: volta direto pra galeria
     guestState.id=sess.id; guestState.active=true;
@@ -3063,10 +3217,32 @@ async function openGuest(code){
     toast('Bem-vindo de volta ✓');
     return;
   }
+  if(guestState.fechado){ mostrarEventoEncerrado(); return; }   // porta fechada: nao pede selfie a toa
   document.getElementById('g-consent2').checked=true;
-  const lb=document.getElementById('lead-box'); if(lb) lb.style.display=LIVE?'':'none';
+  const lb=document.getElementById('lead-box'); if(lb) lb.style.display=(LIVE&&guestState.pedeContato)?'':'none';
   marcarAbertura(code);
   go('g-start');
+}
+/* Evento encerrado pela fotografa (ADR-0048): quem nao tinha entrado fica sabendo na porta,
+   em vez de tirar a selfie e dar com um erro. Quem ja entrou nem passa por aqui. */
+function mostrarEventoEncerrado(){
+  const el=document.getElementById('g-code-fechado');
+  if(el){
+    el.textContent='';
+    const b=document.createElement('b'); b.textContent=guestState.nome||('Evento '+(guestState.event||''));
+    el.appendChild(b);
+    el.appendChild(document.createTextNode(' foi encerrado pelo fotógrafo e não recebe convidados novos. Se você já tinha entrado, abra pelo mesmo celular que usou na festa.'));
+    el.hidden=false;
+  }
+  if(ultimoEventoConvidado()===guestState.event) lembrarEventoConvidado('');
+  go('g-code');
+}
+function pintarGaleriaFechada(fechado){
+  const t=document.getElementById('g-live-txt'), d=document.getElementById('g-live-dot'),
+        p=document.getElementById('g-live-pill');
+  if(t) t.textContent=fechado?'encerrado':'ao vivo';
+  if(d) d.style.display=fechado?'none':'';
+  if(p) p.classList.toggle('pill--fechado',!!fechado);
 }
 async function recarregarFeed(){
   try{ const r=await fetch(`${API}/feed?event=${encodeURIComponent(guestState.event)}&guest_id=${guestState.id}`);
@@ -3082,7 +3258,7 @@ function sessaoExpirou(){
   if(ultimoEventoConvidado()===guestState.event) lembrarEventoConvidado('');
   guestState.id=null; guestState.photos=[]; guestState.todas=[];
   toast('Precisamos da sua selfie de novo: o evento foi reiniciado');
-  const lb=document.getElementById('lead-box'); if(lb) lb.style.display=LIVE?'':'none';
+  const lb=document.getElementById('lead-box'); if(lb) lb.style.display=(LIVE&&guestState.pedeContato!==false)?'':'none';
   document.getElementById('g-consent2').checked=true;
   go('g-start');
 }
@@ -3158,6 +3334,7 @@ async function liveSelfie(src){
     const r=await fetch(API+'/selfie',{method:'POST',body:fd});
     const volta=()=>go(LIVE?'g-start':'g-selfie');
     if(r.status===422){ toast('Não achei seu rosto. Enquadre o rosto de frente, com luz'); volta(); return; }
+    if(r.status===410){ guestState.fechado=true; toast('Este evento foi encerrado pelo fotógrafo'); mostrarEventoEncerrado(); return; }
     if(!r.ok){ toast('Erro no servidor ('+r.status+')'); volta(); return; }
     const j=await r.json(); guestState.id=j.guest_id; guestState.photos=[];
     saveGuestSession();                       // <- volta rapido se sair da tela
@@ -3192,7 +3369,8 @@ function startPolling(){
         (j.photos||[]).forEach(id=>{ const src=`${API}/img/${guestState.event}/${id}.jpg`;
           if(!have.has(src)) pushToGuest({src}); });
         fetch(`${API}/stats?event=${encodeURIComponent(guestState.event)}`).then(r=>r.ok&&r.json())
-          .then(s=>{ if(s && s.photos !== guestState.totalEvento){ guestState.totalEvento = s.photos;
+          .then(s=>{ if(s && s.status){ guestState.fechado = s.status==='done'; pintarGaleriaFechada(guestState.fechado); }
+            if(s && s.photos !== guestState.totalEvento){ guestState.totalEvento = s.photos;
             if(!guestState.photos.length) renderGuestGrid(); } }).catch(()=>{});
         erros = 0;
       }
@@ -4183,7 +4361,8 @@ async function baixarTodas(){
 }
 
 /* home (voltar pra home de qualquer subpagina) */
-function home(){ if(typeof stopEvent==='function') stopEvent(); clearInterval(state._gfeed); (state._pollAtivo=false, clearTimeout(state._poll), clearInterval(state._poll)); go('landing'); }
+function home(){ const _f=document.getElementById('g-code-fechado'); if(_f) _f.hidden=true;
+  if(typeof stopEvent==='function') stopEvent(); clearInterval(state._gfeed); (state._pollAtivo=false, clearTimeout(state._poll), clearInterval(state._poll)); go('landing'); }
 
 /* ===================== A MARCA =====================
    Ideia, nao ornamento: Foton e uma particula de LUZ, e o produto e uma lente que
@@ -4430,7 +4609,13 @@ loadEvents();
 (async()=>{
   if(!LIVE || !tokenSalvo()) return;
   if(_params.get('evento') || _params.get('foto') || _params.get('compartilhado')) return;
-  if(await carregarConta()) go('dash');
+  const aberto=(()=>{ try{ return sessionStorage.getItem('foton_ev_aberto')||''; }catch(e){ return ''; } })();
+  if(await carregarConta()){
+    go('dash');
+    // recarregou (ou puxou para atualizar) com um evento aberto: volta para ele (ADR-0048)
+    const ev=aberto && (state.events||[]).find(e=>e.code===aberto);
+    if(ev) openEvent(ev);
+  }
   // fotos que ficaram na fila quando o app foi fechado no meio do envio
   const pend=await filaContar();
   if(pend){ renderFalhas(pend); retomarFila(); }

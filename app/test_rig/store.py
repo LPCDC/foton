@@ -149,6 +149,11 @@ def migra(c):
     c.execute("CREATE INDEX IF NOT EXISTS ix_medida_tela_ev ON medida_tela(event_code)")
     try: c.execute("ALTER TABLE event ADD COLUMN aberturas INTEGER DEFAULT 0")
     except sqlite3.OperationalError: pass
+    # "Pedir nome e WhatsApp do convidado" (ADR-0048): a caixa existia no app, mas a escolha
+    # nunca chegava ao servidor e o convidado via o pedido sempre. DEFAULT 1 de proposito:
+    # evento antigo continua exatamente como estava (pedindo).
+    try: c.execute("ALTER TABLE event ADD COLUMN pede_contato INTEGER DEFAULT 1")
+    except sqlite3.OperationalError: pass
     c.commit()
 
 def q(sql, args=(), fetch=None):
@@ -369,10 +374,18 @@ def resumo_geral():
     }
 
 # ---------------- eventos ----------------
-def cria_evento(code, dono=None, nome="Evento", data="", marca="FÓTON", auto=0, expira_em=None):
-    q("""INSERT OR REPLACE INTO event(code,dono,nome,data,marca,status,auto,criado,expira_em)
-         VALUES(?,?,?,?,?,'live',?,?,?)""", (code, dono, nome[:60], data[:10], (marca or "FÓTON")[:40], auto,
-                                            time.time(), expira_em))
+def cria_evento(code, dono=None, nome="Evento", data="", marca="FÓTON", auto=0, expira_em=None,
+                pede_contato=1):
+    q("""INSERT OR REPLACE INTO event(code,dono,nome,data,marca,status,auto,criado,expira_em,pede_contato)
+         VALUES(?,?,?,?,?,'live',?,?,?,?)""", (code, dono, nome[:60], data[:10], (marca or "FÓTON")[:40], auto,
+                                              time.time(), expira_em, 1 if pede_contato else 0))
+
+def atualiza_evento(code, dono, nome="Evento", data="", marca="FÓTON", pede_contato=1):
+    """Reenvio do /event pela PROPRIA dona (ou adocao de orfao). Diferente do cria_evento,
+    nao mexe em status, criado, prazo de demonstracao nem contadores (ADR-0048)."""
+    q("""UPDATE event SET dono=?, nome=?, data=?, marca=?, auto=0, pede_contato=? WHERE code=?""",
+      (dono, (nome or "Evento")[:60], (data or "")[:10], (marca or "FÓTON")[:40],
+       1 if pede_contato else 0, code))
 
 def apaga_vencidos(agora=None):
     """Apaga os eventos com prazo vencido (ADR-0043) e TUDO dentro deles, pela mesma
@@ -563,6 +576,9 @@ def apaga_evento(code):
 
 def encerra_evento(code):
     q("UPDATE event SET status='done' WHERE code=?", (code,))
+
+def reabre_evento(code):
+    q("UPDATE event SET status='live' WHERE code=?", (code,))
 
 # ---------------- fotos / rostos ----------------
 def sha_de(raw):
