@@ -2522,7 +2522,7 @@ async function enviarLote(files,via='galeria'){
     ok++; if(!j.n_faces) semRosto++;
     if(registrarEnviada(ev,ev.code,j)){ document.getElementById('ev-nphotos').textContent=ev.photos; renderEventGrid(); }
   }
-  progressoFim(ok?`${ok} foto(s) publicada(s)`:'Nada foi publicado');
+  progressoFim(ok?`${ok} foto(s) publicada(s)`:(recusadas.length?`${recusadas.length} arquivo(s) com defeito: veja a lista abaixo das fotos`:'Nada foi publicado'));
   renderFalhas(await filaContar());
   saveEvents(); atualizarStats();
   const p=[]; if(ok)p.push(`${ok} foto(s) publicada(s)`);
