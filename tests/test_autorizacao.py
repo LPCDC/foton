@@ -1276,5 +1276,66 @@ checa("migracao preserva a foto antiga", _cv.execute("SELECT COUNT(*) FROM photo
 _s.migra(_cv)
 checa("migracao roda duas vezes sem erro", True, True)
 
+print("\n[41] ADR-0048: ninguem toma evento alheio pelo codigo do QR")
+_d48 = C.post("/signup", data={"email": "d48@t.com", "senha": "senha123", "nome": "D48"}).json()["token"]
+_i48 = C.post("/signup", data={"email": "i48@t.com", "senha": "senha123", "nome": "Intrusa"}).json()["token"]
+checa("dona cria o evento", C.post("/event", data={"code": "T48A", "name": "Festa 48"}, headers=h(_d48)).status_code, 200)
+_s48 = C.post("/selfie", data={"event": "T48A", "consent": "true", "nome": "Ana", "contato": "11 9"},
+              files={"file": ("s.jpg", jpeg(), "image/jpeg")})
+_g48 = _s48.json().get("guest_id", "")
+checa("outra conta com o mesmo codigo leva 409", C.post("/event", data={"code": "T48A", "name": "Roubado"}, headers=h(_i48)).status_code, 409)
+checa("e o evento continua da dona", rig.store.evento("T48A")["dono"], "d48@t.com")
+checa("e o nome nao mudou", rig.store.evento("T48A")["nome"], "Festa 48")
+checa("a intrusa nao le os contatos", C.get("/contatos?event=T48A", headers=h(_i48)).status_code, 403)
+checa("sem sessao nao cria evento", C.post("/event", data={"code": "T48B"}).status_code, 401)
+checa("e sem sessao nao deixa o evento da dona orfao", C.post("/event", data={"code": "T48A"}).status_code, 401)
+checa("dono intacto depois da tentativa anonima", rig.store.evento("T48A")["dono"], "d48@t.com")
+checa("reenvio da propria dona continua 200 (o app tenta ate 8 vezes)",
+      C.post("/event", data={"code": "T48A", "name": "Festa 48"}, headers=h(_d48)).status_code, 200)
+
+print("\n[42] ADR-0048: encerrar FECHA a porta para convidado novo, e da para reabrir")
+_st = C.get("/stats?event=T48A").json()
+checa("/stats traz o nome do evento para o convidado", _st.get("nome"), "Festa 48")
+checa("/stats diz que esta aberto", _st.get("status"), "live")
+checa("/stats diz se pede contato (padrao: pede)", _st.get("pede_contato"), True)
+checa("dona encerra", C.post("/event/close", data={"code": "T48A"}, headers=h(_d48)).status_code, 200)
+checa("/stats diz encerrado", C.get("/stats?event=T48A").json().get("status"), "done")
+checa("convidado NOVO leva 410", C.post("/selfie", data={"event": "T48A", "consent": "true"},
+      files={"file": ("s.jpg", jpeg(), "image/jpeg")}).status_code, 410)
+checa("quem ja entrou continua com o feed", C.get(f"/feed?event=T48A&guest_id={_g48}").status_code, 200)
+_r48 = C.post("/ingest", data={"event": "T48A"}, files={"file": ("tarde.jpg", jpeg(), "image/jpeg")}, headers=h(_d48))
+checa("a dona ainda envia as fotos que sobraram", _r48.status_code, 200)
+checa("e elas chegam para quem ja estava dentro", _g48 in (_r48.json().get("matched_guests") or []), True)
+checa("reenviar o /event nao reabre em silencio",
+      (C.post("/event", data={"code": "T48A", "name": "Festa 48"}, headers=h(_d48)).status_code, rig.store.evento("T48A")["status"]), (200, "done"))
+checa("outra conta nao reabre", C.post("/event/reopen", data={"code": "T48A"}, headers=h(_i48)).status_code, 403)
+checa("anonimo nao reabre", C.post("/event/reopen", data={"code": "T48A"}).status_code, 401)
+checa("a dona reabre", C.post("/event/reopen", data={"code": "T48A"}, headers=h(_d48)).status_code, 200)
+checa("e o convidado novo volta a entrar", C.post("/selfie", data={"event": "T48A", "consent": "true"},
+      files={"file": ("s.jpg", jpeg(), "image/jpeg")}).status_code, 200)
+checa("reabrir evento que nao existe: 404", C.post("/event/reopen", data={"code": "NAOHA48"}, headers=h(_d48)).status_code, 404)
+checa("evento criado SEM pedir contato", C.post("/event", data={"code": "T48C", "pede_contato": "0"}, headers=h(_d48)).status_code, 200)
+checa("/stats diz que nao pede contato", C.get("/stats?event=T48C").json().get("pede_contato"), False)
+
+print("\n[43] ADR-0048: arquivo incompleto ou corrompido e 422 (o app tira da fila), nunca 500")
+_inteira = io.BytesIO(); Image.new("RGB", (900, 900), (120, 60, 30)).save(_inteira, "JPEG", quality=95)
+_cortada = _inteira.getvalue()[: len(_inteira.getvalue()) // 3]
+_C2 = TestClient(rig.app, raise_server_exceptions=False)
+_n_antes = len(rig.store.fotos_de("T48A"))
+_rc = _C2.post("/ingest", data={"event": "T48A"}, files={"file": ("IMG_0001.JPG", _cortada, "image/jpeg")}, headers=h(_d48))
+checa("JPEG cortado no meio: 422", _rc.status_code, 422)
+checa("e a mensagem diz o que houve", "incompleto" in _rc.json().get("detail", ""), True)
+_rl = _C2.post("/ingest", data={"event": "T48A"}, files={"file": ("x.jpg", b"\xff\xd8\xff" + b"lixo" * 400, "image/jpeg")}, headers=h(_d48))
+checa("lixo com cabecalho de JPEG: 422", _rl.status_code, 422)
+checa("nenhuma foto quebrada entrou no evento", len(rig.store.fotos_de("T48A")), _n_antes)
+checa("foto inteira continua 200", _C2.post("/ingest", data={"event": "T48A"},
+      files={"file": ("ok.jpg", _inteira.getvalue(), "image/jpeg")}, headers=h(_d48)).status_code, 200)
+_v48 = os.path.join(tempfile.mkdtemp(), "antigo48.db")
+_c48 = _sqlite3.connect(_v48); _c48.executescript(_s.SCHEMA)
+_c48.execute("INSERT INTO event(code,dono,nome) VALUES('VELHO','x@t.com','Antigo')"); _c48.commit()
+_s.migra(_c48)
+checa("evento antigo ganha pede_contato=1 (continua pedindo, como antes)",
+      _c48.execute("SELECT pede_contato FROM event WHERE code='VELHO'").fetchone()[0], 1)
+
 print("\n" + ("TODOS OS TESTES PASSARAM" if not FALHAS else f"{len(FALHAS)} FALHA(S): {FALHAS}"))
 sys.exit(1 if FALHAS else 0)

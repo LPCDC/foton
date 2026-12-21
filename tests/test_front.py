@@ -436,5 +436,53 @@ checa("refazer a selfie nao se chama mais Nao sou eu",
       'onclick="refazerSelfie()">Nenhuma foto é sua? Tire outra selfie</button>' in html and "Não sou eu, tirar outra selfie" not in html, True)
 
 print("")
+print("[20] lote e retomada da fila nao contam a mesma foto duas vezes (rodada de 2026-12-21)")
+# Antes: enviar 6 fotos logo ao abrir o evento mostrava 12 no painel, porque a retomada
+# da fila (disparada ao abrir o evento) pegava as fotos que o lote ainda estava enviando.
+# Roda as funcoes de verdade no Node, com a rede e o IndexedDB simulados.
+_fila = (_corpo("function registrarEnviada(") + "\n}\n" + _corpo("async function retomarFila(") + "\n}\n"
+         + _corpo("async function enviarLote(") + "\n}\n")
+_sim = """
+let _retomando=false; const _emEnvio=new Set(); const LIVE=true; const API='';
+const tokenSalvo=()=>true, renderFalhas=()=>{}, toast=()=>{}, progresso=()=>{}, progressoFim=()=>{},
+  renderEventGrid=()=>{}, saveEvents=()=>{}, atualizarStats=()=>{}, mostrarRecusadas=()=>{};
+const document={getElementById:()=>({textContent:''})};
+const FILA=new Map(); let seq=0, chamadas=0;
+const filaGravar=async(ev,f)=>{ const id='q'+(seq++); FILA.set(id,{id,evento:ev,nome:f.name,tipo:'image/jpeg',blob:f,ts:Date.now()}); return id; };
+const filaApagar=async id=>{ FILA.delete(id); };
+const filaListar=async()=>[...FILA.values()];
+const filaContar=async()=>FILA.size;
+class File{ constructor(b,n){ this.name=n; } }
+const enviarUma=async(ev,f)=>{ chamadas++; await new Promise(r=>setTimeout(r,20)); return {photo_id:'p_'+f.name, n_faces:1}; };
+const state={live:{code:'ABCD', photos:0, _photos:[]}};
+""" + _fila + """
+(async()=>{
+  const lote=enviarLote([{name:'a'},{name:'b'},{name:'c'}]);
+  await new Promise(r=>setTimeout(r,5));
+  await retomarFila(true);           // abrir o evento / rede voltou, no meio do lote
+  await lote;
+  // a mesma foto devolvida de novo pelo servidor (mesmo photo_id) nao entra de novo
+  const dup=registrarEnviada(state.live,'ABCD',{photo_id:'p_a',n_faces:1});
+  console.log(JSON.stringify({fotos:state.live.photos, feed:state.live._photos.length, chamadas, fila:FILA.size, dup}));
+})();"""
+try:
+    _f = tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8"); _f.write(_sim); _f.close()
+    _r = subprocess.run(["node", _f.name], capture_output=True, text=True); os.unlink(_f.name)
+    _o = json.loads(_r.stdout.strip() or "null") if _r.returncode == 0 else _r.stderr.strip()[-160:]
+except FileNotFoundError:
+    _o = "node ausente"
+checa("3 fotos enviadas no lote = 3 no contador", (_o or {}).get("fotos") if isinstance(_o, dict) else _o, 3)
+checa("3 fotos no feed do painel, sem repetida", (_o or {}).get("feed") if isinstance(_o, dict) else _o, 3)
+checa("a retomada nao reenvia o que o lote esta enviando", (_o or {}).get("chamadas") if isinstance(_o, dict) else _o, 3)
+checa("a fila fica vazia no fim", (_o or {}).get("fila") if isinstance(_o, dict) else _o, 0)
+checa("mesmo photo_id de novo nao entra no painel", (_o or {}).get("dup") if isinstance(_o, dict) else _o, False)
+
+_rf = _corpo("function refazerSelfie(")
+checa("evento encerrado: refazer a selfie nao apaga a sessao de quem ja entrou (selfie nova daria 410)",
+      0 <= _rf.find("guestState.fechado") < _rf.find("clearGuestSession(") if "clearGuestSession(" in _rf else False, True)
+checa("evento encerrado: o link de tirar outra selfie some da galeria",
+      "g-refazer" in _corpo("function pintarGaleriaFechada("), True)
+
+print("")
 print("TODOS OS TESTES PASSARAM" if not FALHAS else f"{len(FALHAS)} FALHA(S): {FALHAS}")
 sys.exit(1 if FALHAS else 0)

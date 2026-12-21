@@ -1808,3 +1808,62 @@ justifique.
 
 **Consequência.** O piloto passa a medir também a entrega errada, em escala maior que a
 amostra de setembro. A revisão pós-evento entra no roteiro do piloto.
+
+---
+
+## ADR-0048 | Rodada de testes de 2026-12-21: evento não se toma pelo código, encerrar fecha a porta, arquivo com defeito sai da fila
+
+**Data:** 2026-12-21 · **Estado:** aprovada pelo dono nas telas (celular e computador) em
+2026-12-21, no ar pelo PR 1 · **Pedido:** dono, "faça a correção dos problemas mais sérios",
+depois da primeira rodada de testes com Playwright (relatório na thread do projeto, 63 checagens,
+código `b89d79f`).
+
+**Contexto.** A rodada achou três defeitos sérios, todos reproduzidos numa cópia local com o
+código que está no ar:
+1. **Evento tomado pelo código do QR.** `POST /event` fazia `INSERT OR REPLACE` com o dono de
+   quem chamava. Qualquer conta grátis que soubesse o código (está no QR na parede da festa)
+   virava dona do evento e passava a ler nome e WhatsApp dos convidados em `/contatos`.
+   Chamado sem sessão, deixava o evento sem dono.
+2. **Encerrar não fechava nada.** O aviso que a fotógrafa confirma diz que o evento sai do ar
+   para convidados novos, mas o servidor nunca olhava o `status`: convidado novo entrava e
+   fazia a selfie depois de encerrado.
+3. **Arquivo com defeito travava a fila do celular.** JPEG cortado no meio (Wi-Fi da câmera
+   caindo durante a cópia) dava 500 no `/ingest`; arquivo que não é imagem dava 415. Nos dois
+   casos o celular tentava de novo para sempre e mostrava "rede instável", com a rede boa.
+
+E um quarto, achado nas telas: **6 fotos enviadas apareciam como 12** no painel. A retomada da
+fila (que roda ao abrir o evento e quando a rede volta) pegava as fotos que o lote ainda estava
+enviando. O servidor não duplicava (mesmo sha, mesma foto, ADR-0046), mas o contador e o feed
+da fotógrafa contavam duas vezes.
+
+**Decisões (mudam contratos):**
+1. `POST /event` exige sessão (401 sem ela). Código que já é de outra conta: **409**, e o app
+   gera outro código e tenta de novo. Mesmo dono, ou evento sem dono (criado pela selfie de
+   um convidado que chegou antes): **atualiza** nome, data e marca, sem zerar status, fotos
+   nem convidados. Nunca mais `REPLACE`.
+2. **Encerrar fecha a porta no servidor.** `/selfie` em evento encerrado devolve **410**, antes
+   de ler o arquivo ou checar consentimento. O que continua: quem já entrou vê e baixa a
+   galeria, e a fotógrafa (pelo app ou pela câmera) ainda sobe foto, que chega a quem já
+   entrou. Foto atrasada no cartão não pode se perder por causa do botão. Nova rota
+   `POST /event/reopen`, só da dona, porque agora um toque errado no meio da festa tranca a
+   porta de verdade. O app chama o servidor **antes** de marcar encerrado; se a chamada
+   falha, nada muda na tela.
+3. **Arquivo ilegível é 422** no `/ingest` (antes 500), com a mensagem "chegou incompleto ou
+   corrompido". O app trata 413, 415 e 422 como recusa do arquivo: tira da fila e lista os
+   nomes na caixa "Arquivo com defeito", até ela tocar em Entendi. 401, 403 e 404 continuam
+   fora: aí o arquivo está bom. O caminho do FTP não muda (já registra e segue).
+4. **Pedir nome e WhatsApp** passa a ser guardado: coluna `event.pede_contato` (padrão 1, que é
+   o comportamento de antes para os eventos que já existem). A caixa vem marcada.
+5. `/stats` devolve também `nome`, `status` e `pede_contato`. O nome do evento já aparece na
+   tela de quem tem o QR; não é dado de convidado.
+6. No app: ids da fila em envio ficam num conjunto que a retomada pula, e o painel nunca
+   registra o mesmo `photo_id` duas vezes.
+
+**O que fica de fora, de propósito.** `/selfie` continua criando o evento quando o código não
+existe (o convidado pode chegar antes da fotógrafa). Encerrar não apaga nada: a retenção
+segue a ADR-0005. O modo Empresa na tela inicial e o "10 s" do site ficam como estão até o
+dono decidir.
+
+**Prova.** `test_autorizacao` [41] a [43] (32 checagens novas), `test_front` [20] (roda o lote e
+a retomada de verdade no Node; sem a correção, conta 7 fotos para 3), suíte completa verde.
+Rodada Playwright das correções (`run5.js` nos arquivos do projeto): 13 de 13.

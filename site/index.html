@@ -90,6 +90,8 @@ h3 { font: 600 var(--t2)/1.1 var(--f-display); letter-spacing: -.015em; }
 .legenda { font-size: var(--t-1); line-height: 1.45; color: var(--fio); max-width: 52ch; }
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 28px; }
 .acoes .botao { min-height: 56px; padding-inline: 24px; font-size: 1.05rem; }
+/* Link de texto sem recuo: no celular ele cai na linha de baixo e ficava 24px para dentro do botao. */
+.acoes .botao--texto { padding-inline: 0; }
 .botao--tinta { background: #000000; color: #FFFFFF; border-color: #000000; }
 .botao--tinta:hover { background: #FFFFFF; color: #000000; border-color: #000000; }
 .secao { padding-block: clamp(72px, 10vw, 136px); }
@@ -221,9 +223,12 @@ h3 { font: 600 var(--t2)/1.1 var(--f-display); letter-spacing: -.015em; }
 
 /* ---------- para quem ---------- */
 .perfis { display: grid; gap: 24px; margin-top: 56px; }
-@media (min-width: 900px) { .perfis { grid-template-columns: repeat(2, 1fr); max-width: 880px; } }
+/* Os dois cartoes ocupavam 880px de uma faixa de ~1140px e deixavam uma coluna vazia
+   a direita. Agora acompanham a largura da faixa, como a lista de privacidade abaixo. */
+@media (min-width: 900px) { .perfis { grid-template-columns: repeat(2, 1fr); gap: 32px; } }
 .perfil { border: var(--borda) solid var(--tinta); display: grid; align-content: start; }
 .perfil .foto { aspect-ratio: 4 / 3; border-bottom: 8px solid var(--cor); }
+@media (min-width: 900px) { .perfil .foto { aspect-ratio: 16 / 10; } }
 .perfil__corpo { padding: 24px; display: grid; gap: 12px; }
 .perfil__tag { display: flex; align-items: center; gap: 10px; font: 600 var(--t-1)/1 var(--f-ui); letter-spacing: .14em; text-transform: uppercase; }
 .perfil__tag::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--cor); flex: none; }
@@ -417,7 +422,7 @@ h3 { font: 600 var(--t2)/1.1 var(--f-display); letter-spacing: -.015em; }
     <p class="lide">Um foco de cada vez. A festa em que todo mundo fotografa vem depois.</p>
     <div class="perfis">
       <article class="perfil" style="--cor:#E8D9B0">
-        <figure class="foto"><img src="img/fotografa-480.webp" srcset="img/fotografa-480.webp 480w, img/fotografa-800.webp 800w" sizes="(min-width: 900px) 360px, 100vw" width="480" height="641" loading="lazy" alt="Fotógrafa com flash registrando a pista de dança de um casamento."></figure>
+        <figure class="foto"><img src="img/fotografa-480.webp" srcset="img/fotografa-480.webp 480w, img/fotografa-800.webp 800w" sizes="(min-width: 900px) 560px, 100vw" width="480" height="641" loading="lazy" alt="Fotógrafa com flash registrando a pista de dança de um casamento."></figure>
         <div class="perfil__corpo">
           <p class="perfil__tag">Profissional</p>
           <h3>Fotógrafa de evento</h3>
@@ -425,7 +430,7 @@ h3 { font: 600 var(--t2)/1.1 var(--f-display); letter-spacing: -.015em; }
         </div>
       </article>
       <article class="perfil" style="--cor:#F2542D">
-        <figure class="foto"><img src="img/bar-480.webp" srcset="img/bar-480.webp 480w, img/bar-800.webp 800w" sizes="(min-width: 900px) 360px, 100vw" width="480" height="641" loading="lazy" alt="Quatro amigos brindando numa mesa de bar, à noite."></figure>
+        <figure class="foto"><img src="img/bar-480.webp" srcset="img/bar-480.webp 480w, img/bar-800.webp 800w" sizes="(min-width: 900px) 560px, 100vw" width="480" height="641" loading="lazy" alt="Quatro amigos brindando numa mesa de bar, à noite."></figure>
         <div class="perfil__corpo">
           <p class="perfil__tag">Festa e casas <small>em construção</small></p>
           <h3>Foto’n Fiesta</h3>

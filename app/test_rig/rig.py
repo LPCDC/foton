@@ -149,9 +149,18 @@ def aplica_look(img: Image.Image, nome: str):
     except Exception:
         return img                                          # nunca derruba o ingest
 
+class ImagemIlegivel(Exception):
+    """O arquivo passou pela assinatura (comeca como JPEG/PNG/...) mas nao abre: chegou
+    cortado no meio (Wi-Fi da camera caiu na copia), esta corrompido, ou e um formato que
+    o servidor nao decodifica (HEIC sem conversao). E defeito do ARQUIVO, nao do servidor
+    nem da rede: reenviar os mesmos bytes nunca vai dar certo (ADR-0048)."""
+
 def process_image(raw: bytes, marca: str = "FÓTON", logo: bytes = None, look: str = None):
     t0 = time.perf_counter()
-    img = Image.open(io.BytesIO(raw))
+    try:
+        img = Image.open(io.BytesIO(raw))
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as err:
+        raise ImagemIlegivel(str(err)[:120])
     # draft: manda o decodificador de JPEG ja entregar a imagem reduzida (usa a escala
     # do proprio DCT, 1/2, 1/4...). Decodificar 24 MP inteiros para depois jogar 90%
     # fora era desperdicio puro no unico nucleo da VM.
@@ -162,7 +171,13 @@ def process_image(raw: bytes, marca: str = "FÓTON", logo: bytes = None, look: s
     try: img.draft("RGB", (LONG_EDGE // 2, LONG_EDGE // 2))
     except Exception: pass
     # exif_transpose: celular/camera gravam a rotacao no EXIF. Sem isso a foto sai deitada.
-    img = ImageOps.exif_transpose(img).convert("RGB")
+    # O convert() e o que de fato decodifica: e aqui que um JPEG cortado no meio estoura
+    # ("image file is truncated"). Antes isso virava erro 500, e o celular da fotografa
+    # guardava a foto e tentava de novo PARA SEMPRE, dizendo "rede instavel" (ADR-0048).
+    try:
+        img = ImageOps.exif_transpose(img).convert("RGB")
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as err:
+        raise ImagemIlegivel(str(err)[:120])
     w, h = img.size
     s = LONG_EDGE / max(w, h)
     if s < 1:
@@ -630,9 +645,26 @@ def evento_demo(authorization: str = Header(None)):
 @app.post("/event")
 def create_event(code: str = Form(...), brand: str = Form("FÓTON"),
                  name: str = Form(""), date: str = Form(""), senha_admin: str = Form(""),
-                 authorization: str = Header(None)):
+                 pede_contato: str = Form("1"), authorization: str = Header(None)):
     c = _dono(authorization)
+    # BURACO FECHADO (2026-12-21, ADR-0048). O codigo do evento esta no QR na parede da
+    # festa, e esta rota fazia INSERT OR REPLACE com o dono de quem chamou: qualquer conta
+    # gratis TOMAVA o evento de outra fotografa (e lia nome e WhatsApp dos convidados), e
+    # uma chamada anonima o deixava sem dono, pronto para ser adotado. Agora: sem sessao,
+    # nao cria; codigo de outra conta, 409 (o app sorteia outro); reenvio da propria dona
+    # (o app tenta ate 8 vezes) so atualiza nome/data/marca, sem reabrir nem zerar nada.
+    if not c:
+        raise HTTPException(401, "entre na sua conta para criar um evento")
     _exige_elevacao(c, senha_admin)
+    pede = 0 if str(pede_contato).strip().lower() in ("0", "false", "nao", "não", "") else 1
+    existente = store.evento(code)
+    if existente and existente.get("dono") and existente["dono"] != c["email"]:
+        log.info('{"stage":"event","code":"%s","status":"codigo_em_uso"}' % code)
+        raise HTTPException(409, "esse código já é de outro evento")
+    if existente:
+        store.atualiza_evento(code, dono=c["email"], nome=(name or existente.get("nome") or "Evento"),
+                              data=date or existente.get("data") or "", marca=brand, pede_contato=pede)
+        return {"event": code, "brand": (brand or "FÓTON")}
     # Credito so sai quando o evento e NOVO. Antes saia em toda chamada, e o app tenta
     # ate 8 vezes quando a rede esta ruim (cold start): um unico evento podia queimar 8
     # creditos. `cria_evento` usa INSERT OR REPLACE, entao reenviar o mesmo codigo nao
@@ -641,8 +673,8 @@ def create_event(code: str = Form(...), brand: str = Form("FÓTON"),
     # login. As colunas continuam na base para nao perder historico e para o painel do
     # admin nao quebrar, mas nada e gasto e nada bloqueia. O substituto planejado e
     # limite de UPLOAD, que mede o que de fato custa (disco e CPU) — docs/PRODUTO.md 3c.
-    store.cria_evento(code, dono=(c["email"] if c else None), nome=(name or "Evento"),
-                      data=date, marca=brand, auto=0)
+    store.cria_evento(code, dono=c["email"], nome=(name or "Evento"),
+                      data=date, marca=brand, auto=0, pede_contato=pede)
     log.info('{"stage":"event","code":"%s","status":"created"}' % code)
     if c:
         # Fotos que a câmera mandou ANTES do evento existir entram agora, sozinhas.
@@ -695,9 +727,25 @@ def event_delete(code: str = Form(...), senha_admin: str = Form(""), authorizati
 
 @app.post("/event/close")
 def event_close(code: str = Form(...), authorization: str = Header(None)):
+    """Encerrar = a porta fecha para convidado NOVO (/selfie devolve 410). Quem ja entrou
+    continua vendo e baixando, e a dona ainda pode mandar fotos (as que sobraram depois
+    da festa), que chegam para quem ja esta dentro. Antes so se gravava a marca e nenhuma
+    rota olhava para ela, enquanto a tela prometia "sai do ar" (ADR-0048)."""
     _pode(code, authorization)
+    _ev(code, create=False)
     store.encerra_evento(code)
-    return {"ok": True}
+    log.info('{"stage":"event","code":"%s","status":"closed"}' % code)
+    return {"ok": True, "status": "done"}
+
+@app.post("/event/reopen")
+def event_reopen(code: str = Form(...), authorization: str = Header(None)):
+    """Desfaz o encerrar. Necessario porque encerrar agora TRANCA a porta: um toque errado
+    no meio da festa nao pode deixar os convidados de fora sem volta (ADR-0048)."""
+    _pode(code, authorization)
+    _ev(code, create=False)
+    store.reabre_evento(code)
+    log.info('{"stage":"event","code":"%s","status":"reopened"}' % code)
+    return {"ok": True, "status": "live"}
 
 @app.get("/stats")
 def stats(event: str, authorization: str = Header(None)):
@@ -716,7 +764,11 @@ def stats(event: str, authorization: str = Header(None)):
     out = {"event": event, "photos": len(store.fotos_de(event)),
            "guests": store.conta_convidados(event),
            "ultima_foto_s": (round(time.time() - ult) if ult else None),
-           "expira_em": e.get("expira_em")}     # demonstracao: o convidado precisa saber (ADR-0043)
+           "expira_em": e.get("expira_em"),     # demonstracao: o convidado precisa saber (ADR-0043)
+           # O convidado via "Evento 2BNC" em vez do nome que a fotografa deu; e o app nao
+           # tinha como saber se a porta estava fechada nem se devia pedir contato (ADR-0048).
+           "nome": e.get("nome") or "", "status": e.get("status") or "live",
+           "pede_contato": bool(e.get("pede_contato", 1))}
     c = _dono(authorization)
     if c and (not e.get("dono") or e["dono"] == c["email"]):
         try:                          # fila do FTP: foto que a câmera mandou e ainda não entrou
@@ -862,7 +914,13 @@ async def ingest(event: str = Form(...), file: UploadFile = File(...),
     pid = uuid.uuid4().hex[:12]
     logo = store.pega_logo(e["dono"]) if e.get("dono") else None
     look = store.pega_look(e["dono"]) if e.get("dono") else None
-    treated, dims, pms, thumb, limpa = process_image(raw, e.get("marca") or "FÓTON", logo, look)
+    try:
+        treated, dims, pms, thumb, limpa = process_image(raw, e.get("marca") or "FÓTON", logo, look)
+    except ImagemIlegivel:
+        # 422 e nao 500: o app tira da fila e avisa a fotografa pelo NOME do arquivo, em
+        # vez de reenviar para sempre (ADR-0048). Sem PII no log: so tamanho e o motivo.
+        log.info('{"stage":"ingest","status":"ilegivel","bytes":%d}' % len(raw))
+        raise HTTPException(422, "não consegui abrir esta foto: o arquivo chegou incompleto ou corrompido. Envie de novo.")
     faces = detect_embed(limpa)       # original, nao a tratada (ADR-0044)
     store.salva_foto(pid, event, treated, faces, thumb, sha, oculta=referencia)
     matched = []
@@ -926,7 +984,11 @@ def medidas(event: str, authorization: str = Header(None)):
 @app.post("/selfie")
 async def selfie(request: Request, event: str = Form(...), consent: bool = Form(...), file: UploadFile = File(...),
                  nome: str = Form(""), contato: str = Form("")):
-    _ev(event, create=True)
+    e = _ev(event, create=True)
+    if (e.get("status") or "live") == "done":
+        # porta fechada pela fotografa (ADR-0048). Antes de ler o arquivo e antes do freio:
+        # nao gasta CPU nem conta tentativa de quem chegou depois do fim.
+        raise HTTPException(410, "este evento foi encerrado pelo fotógrafo")
     if not consent:
         raise HTTPException(400, "consentimento obrigatorio (LGPD, ADR-0005)")
     raw = await file.read()                 # bytes da selfie: usados e descartados
