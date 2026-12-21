@@ -33,7 +33,7 @@ que se promete e o que não sabemos: `PRODUCT.md`. O experimento: `docs/PILOTO-1
 
 ### Rodada de testes com Playwright (2026-12-21)
 - [x] Primeira rodada (63 checagens) | relatório na thread do projeto
-- [ ] **Correções dos defeitos sérios e acabamento de telas** | ADR-0048, PR `claude/project-thread-cmou64`. Falta: dono aprovar as telas (celular e computador) e fazer o merge
+- [x] **Correções dos defeitos sérios e acabamento de telas** | ADR-0048, PR 1. Telas aprovadas pelo dono (2026-12-21); `test_autorizacao` [41] a [43], `test_front` [20]
 
 ### Parado de propósito neste ciclo
 - Redesenho do painel. O que existe é repintura (`6e66a08`); o dono o considera ainda

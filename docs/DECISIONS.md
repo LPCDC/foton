@@ -1813,8 +1813,8 @@ amostra de setembro. A revisão pós-evento entra no roteiro do piloto.
 
 ## ADR-0048 | Rodada de testes de 2026-12-21: evento não se toma pelo código, encerrar fecha a porta, arquivo com defeito sai da fila
 
-**Data:** 2026-12-21 · **Estado:** proposta em PR, aguardando o dono aprovar as telas (celular e
-computador) e fazer o merge · **Pedido:** dono, "faça a correção dos problemas mais sérios",
+**Data:** 2026-12-21 · **Estado:** aprovada pelo dono nas telas (celular e computador) em
+2026-12-21, no ar pelo PR 1 · **Pedido:** dono, "faça a correção dos problemas mais sérios",
 depois da primeira rodada de testes com Playwright (relatório na thread do projeto, 63 checagens,
 código `b89d79f`).
 
