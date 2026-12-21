@@ -1405,7 +1405,7 @@ body{background:var(--papel)}
     <p class="note" style="margin-top:12px">
       <button class="link btn-instalar" style="display:none" onclick="instalarApp()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2"/><path d="M12 7.5v6.4m0 0l-2.4-2.4M12 13.9l2.4-2.4"/></svg> Guardar na tela inicial</button>
     </p>
-    <p class="note" style="margin-top:6px"><button class="link" onclick="refazerSelfie()">Nenhuma foto é sua? Tire outra selfie</button></p>
+    <p class="note" id="g-refazer" style="margin-top:6px"><button class="link" onclick="refazerSelfie()">Nenhuma foto é sua? Tire outra selfie</button></p>
     <!-- A SAIDA. Ela e a condicao do desenho onde o dono do evento cadastra nome e
          Instagram da convidada: se a convidada nao consegue sair sozinha, "reclame
          com o dono" deixa de ser resposta. Fica na galeria, onde ela esta, nao
@@ -3243,6 +3243,7 @@ function pintarGaleriaFechada(fechado){
   if(t) t.textContent=fechado?'encerrado':'ao vivo';
   if(d) d.style.display=fechado?'none':'';
   if(p) p.classList.toggle('pill--fechado',!!fechado);
+  const rf=document.getElementById('g-refazer'); if(rf) rf.hidden=!!fechado;   // selfie nova daria 410
 }
 async function recarregarFeed(){
   try{ const r=await fetch(`${API}/feed?event=${encodeURIComponent(guestState.event)}&guest_id=${guestState.id}`);
@@ -3292,6 +3293,9 @@ function entrarComSelfie(src){
 }
 /* refazer selfie (nao sou eu) */
 function refazerSelfie(){
+  // Evento encerrado nao aceita selfie nova (410, ADR-0048). Apagar a sessao antes de
+  // saber disso trancava para fora da propria galeria quem ja tinha entrado.
+  if(guestState.fechado){ toast('O evento foi encerrado: não dá para tirar outra selfie, mas suas fotos continuam aqui.'); return; }
   clearGuestSession(guestState.event); (state._pollAtivo=false, clearTimeout(state._poll), clearInterval(state._poll));
   guestState.id=null; guestState.photos=[]; document.getElementById('g-consent2').checked=true;
   go('g-start');

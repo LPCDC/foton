@@ -477,6 +477,12 @@ checa("a retomada nao reenvia o que o lote esta enviando", (_o or {}).get("chama
 checa("a fila fica vazia no fim", (_o or {}).get("fila") if isinstance(_o, dict) else _o, 0)
 checa("mesmo photo_id de novo nao entra no painel", (_o or {}).get("dup") if isinstance(_o, dict) else _o, False)
 
+_rf = _corpo("function refazerSelfie(")
+checa("evento encerrado: refazer a selfie nao apaga a sessao de quem ja entrou (selfie nova daria 410)",
+      0 <= _rf.find("guestState.fechado") < _rf.find("clearGuestSession(") if "clearGuestSession(" in _rf else False, True)
+checa("evento encerrado: o link de tirar outra selfie some da galeria",
+      "g-refazer" in _corpo("function pintarGaleriaFechada("), True)
+
 print("")
 print("TODOS OS TESTES PASSARAM" if not FALHAS else f"{len(FALHAS)} FALHA(S): {FALHAS}")
 sys.exit(1 if FALHAS else 0)
